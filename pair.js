@@ -100,7 +100,7 @@ try {
     console.log('⚠️ GitHub init failed');
     octokit = null;
 }
-const owner = 'NjabuloJf';
+const owner = 'njabulo65';
 const repo = 'njabuloo-minibot';
 
 const SESSION_BASE_PATH = './session';
