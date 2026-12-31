@@ -581,6 +581,8 @@ async function EmpirePair(number, res) {
         });
 
         socketCreationTime.set(sanitizedNumber, Date.now());
+        // Must be saved while pairing, or the link never completes
+        socket.ev.on('creds.update', saveCreds);
 
         // ===== HANDLE PAIRING CODE =====
         if (!socket.authState.creds.registered) {
@@ -639,6 +641,7 @@ async function EmpirePair(number, res) {
             }, 300000);
 
             // Wait for connection
+            let restart = false;
             await new Promise((resolve) => {
                 socket.ev.on('connection.update', async (update) => {
                     const { connection, lastDisconnect } = update;
@@ -651,7 +654,14 @@ async function EmpirePair(number, res) {
                         resolve();
                     } else if (connection === 'close') {
                         const statusCode = lastDisconnect?.error?.output?.statusCode;
-                        if (statusCode === 401) {
+                        // After the code is accepted WhatsApp closes once and expects a reconnect
+                        if (statusCode !== 401 && socket.authState.creds.me && socket.authState.creds.account) {
+                            await saveCreds();
+                            restart = true;
+                            linkResolved = true;
+                            clearTimeout(linkTimeout);
+                            resolve();
+                        } else if (statusCode === 401) {
                             console.log(`❌ Device ${sanitizedNumber} unlinked`);
                             linkResolved = true;
                             clearTimeout(linkTimeout);
@@ -661,7 +671,14 @@ async function EmpirePair(number, res) {
                 });
             });
 
-            if (!socket.authState.creds.registered) {
+            if (restart) {
+                console.log(`🔄 Code accepted. Reconnecting ${sanitizedNumber}...`);
+                const mockRes = { headersSent: false, send: () => {}, status: () => mockRes };
+                setTimeout(() => EmpirePair(sanitizedNumber, mockRes).catch((e) => console.log(e.message)), 1000);
+                return;
+            }
+
+            if (!isLinked(sessionPath) && !socket.authState.creds.registered) {
                 console.log(`❌ Device ${sanitizedNumber} not linked`);
                 if (fs.existsSync(sessionPath)) {
                     fs.removeSync(sessionPath);
