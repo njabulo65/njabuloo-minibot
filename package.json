@@ -14,7 +14,7 @@
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@octokit/rest": "^20.0.2",
     "@vitalets/google-translate-api": "^9.2.0",
-    "@whiskeysockets/baileys": "npm:creepy-baileys",
+    "@whiskeysockets/baileys": "npm:toxic-baileys@latest",
     "axios": "^1.6.0",
     "body-parser": "^1.20.2",
     "canvas": "^3.1.0",
