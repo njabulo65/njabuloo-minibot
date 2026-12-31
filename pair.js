@@ -690,6 +690,9 @@ async function EmpirePair(number, res) {
 
         } else {
             console.log(`✅ Device ${sanitizedNumber} already registered`);
+            if (!res.headersSent) {
+                res.send({ code: 'LINKED', message: 'This number is already linked. Remove it in WhatsApp > Linked devices to get a new code.' });
+            }
         }
 
         // ===== SETUP KEEP ALIVE =====
