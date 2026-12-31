@@ -544,6 +544,8 @@ function isLinked(dir) {
 }
 
 // ========== FIXED: PROPER PAIRING ==========
+const liveSockets = new Map();
+
 async function EmpirePair(number, res) {
     const sanitizedNumber = number.replace(/[^0-9]/g, '');
     const sessionPath = path.join(SESSION_BASE_PATH, `session_${sanitizedNumber}`);
@@ -560,7 +562,22 @@ async function EmpirePair(number, res) {
 
     fs.ensureDirSync(sessionPath);
 
-    const { state, saveCreds } = await useMultiFileAuthState(sessionPath);
+    // Stop an older connection for this number so it can't write to a removed folder
+    const old = liveSockets.get(sanitizedNumber);
+    if (old) {
+        old.ev.removeAllListeners('creds.update');
+        old.ev.removeAllListeners('connection.update');
+        old.ev.removeAllListeners('messages.upsert');
+        try { old.end(); } catch {}
+    }
+
+    const auth = await useMultiFileAuthState(sessionPath);
+    const state = auth.state;
+    const saveCreds = async () => {
+        if (!fs.existsSync(sessionPath)) return;
+        try { await auth.saveCreds(); }
+        catch (e) { console.log(`Could not save login: ${e.message}`); }
+    };
     const logger = pino({ level: process.env.NODE_ENV === 'production' ? 'fatal' : 'debug' });
 
     try {
@@ -581,6 +598,7 @@ async function EmpirePair(number, res) {
         });
 
         socketCreationTime.set(sanitizedNumber, Date.now());
+        liveSockets.set(sanitizedNumber, socket);
         // Must be saved while pairing, or the link never completes
         socket.ev.on('creds.update', saveCreds);
 
