@@ -2,7 +2,7 @@ const express = require('express');
 const app = express();
 __path = process.cwd()
 const bodyParser = require("body-parser");
-const PORT = process.env.PORT || 10000;
+const PORT = process.env.SERVER_PORT || process.env.PORT || 10000;
 let code = require('./pair'); 
 
 // Increase event listeners limit
@@ -36,13 +36,13 @@ app.use((err, req, res, next) => {
 // Start server
 app.listen(PORT, () => {
     console.log(`
-╔════════════════════════════════════════╗
-║     🤖 njabulomini-bot is alive!      ║
-║                                        ║
-║     📡 Server running on port: ${PORT}    ║
-║     🌐 URL: http://localhost:${PORT}    ║
-║     👑 Made by Hans Tech              ║
-╚════════════════════════════════════════╝
+╔════════════════════════════
+║     🤖 njabulomini-bot is alive!      
+║                                        
+║     📡 Server running on port: ${PORT}    
+║     🌐 URL: http://localhost:${PORT}    
+║     👑 Made by Njabulo Jb            
+╚═════════════════════════════
     `);
 });
 
