@@ -52,7 +52,7 @@ const commands = cm
 
 commands.push({
   name: 'fanamenu',
-  aliases: ['menu', 'help'],
+  aliases: ['ollmenu', 'help'],
   execute: (socket, msg) => socket.sendMessage(msg.key.remoteJid,
     { text: '*Fana commands*\n' + commands.map((c) => '.' + c.name).join('\n') }, { quoted: msg }),
 });
