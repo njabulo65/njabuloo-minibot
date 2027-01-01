@@ -77,7 +77,7 @@ const config = {
     version: '1.0.0',
     OWNER_NUMBER: '26777821911',
     BOT_FOOTER: '> Made by Njabulo JB',
-    CHANNEL_LINK: 'https://whatsapp.com/channel/0029VbDAxWX6WaKuHuMJov3C',
+    CHANNEL_LINK: 'https://whatsapp.com/channel/0029VbE0fXdBVJkvka7HPw3m',
     BOT_NAME: 'Njabulo JB MiniBot',
     DEV_NAME: 'ɳʝαႦυʅσ ʝႦ',
     REACTION_EMOJI: '💙',
