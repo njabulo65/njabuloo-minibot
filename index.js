@@ -58,3 +58,10 @@ process.on('SIGTERM', () => {
 });
 
 module.exports = app;
+
+// Render's free plan sleeps without visitors: call our own public address
+if (process.env.RENDER_EXTERNAL_URL) {
+    setInterval(() => {
+        fetch(process.env.RENDER_EXTERNAL_URL + '/ping').catch((e) => console.log('Keep-alive failed: ' + e.message));
+    }, 5 * 60 * 1000);
+}

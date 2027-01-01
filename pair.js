@@ -69,7 +69,6 @@ const config = {
     PREFIX: '.',
     MAX_RETRIES: 3,
     IMAGE_PATH: getRandomImage(),
-    GROUP_INVITE_LINK: 'https://chat.whatsapp.com/HFUKihXr4qp9TjWiGATE8h?mode=ems_copy_t',
     ADMIN_LIST_PATH: './admin.json',
     RCD_IMAGE_PATH: getRandomImage(),
     NEWSLETTER_JID: '120363352087070233@newsletter',
@@ -224,56 +223,11 @@ function getSriLankaTimestamp() {
     return moment().tz('Africa/Nairobi').format('YYYY-MM-DD HH:mm:ss');
 }
 
-// ========== JOIN GROUP ==========
-async function joinGroup(socket) {
-    let retries = config.MAX_RETRIES || 3;
-    let inviteCode = 'CehDJZixGGA2LBA7EgUGaL';
-    if (config.GROUP_INVITE_LINK) {
-        const cleanInviteLink = config.GROUP_INVITE_LINK.split('?')[0];
-        const inviteCodeMatch = cleanInviteLink.match(/chat\.whatsapp\.com\/(?:invite\/)?([a-zA-Z0-9_-]+)/);
-        if (inviteCodeMatch) {
-            inviteCode = inviteCodeMatch[1];
-        }
-    }
-    console.log(`Attempting to join group with invite code: ${inviteCode}`);
-
-    while (retries > 0) {
-        try {
-            const response = await socket.groupAcceptInvite(inviteCode);
-            if (response?.gid) {
-                console.log(`[ ✅ ] Successfully joined group with ID: ${response.gid}`);
-                return { status: 'success', gid: response.gid };
-            }
-            throw new Error('No group ID in response');
-        } catch (error) {
-            retries--;
-            let errorMessage = error.message || 'Unknown error';
-            if (error.message.includes('not-authorized')) {
-                errorMessage = 'Bot is not authorized to join (possibly banned)';
-            } else if (error.message.includes('conflict')) {
-                errorMessage = 'Bot is already a member of the group';
-            } else if (error.message.includes('gone') || error.message.includes('not-found')) {
-                errorMessage = 'Group invite link is invalid or expired';
-            }
-            console.warn(`Failed to join group: ${errorMessage} (Retries left: ${retries})`);
-            if (retries === 0) {
-                console.error('[ ❌ ] Failed to join group', { error: errorMessage });
-                return { status: 'failed', error: errorMessage };
-            }
-            await delay(2000 * (config.MAX_RETRIES - retries + 1));
-        }
-    }
-    return { status: 'failed', error: 'Max retries reached' };
-}
-
-async function sendAdminConnectMessage(socket, number, groupResult) {
+async function sendAdminConnectMessage(socket, number) {
     const admins = loadAdmins();
-    const groupStatus = groupResult.status === 'success'
-        ? `Joined (ID: ${groupResult.gid})`
-        : `Failed to join group: ${groupResult.error}`;
     const caption = formatMessage(
         '*ᴄᴏɴɴᴇᴄᴛᴇᴅ sᴜᴄᴄᴇssғᴜʟ ✅*',
-        `📞 ɴᴜᴍʙᴇʀ: ${number}\n🩵 sᴛᴀᴛᴜs: Online\n🏠 ɢʀᴏᴜᴘ sᴛᴀᴛᴜs: ${groupStatus}\n⏰ ᴄᴏɴɴᴇᴄᴛᴇᴅ: ${new Date().toLocaleString('en-US', { timeZone: 'UTC' })}`,
+        `📞 ɴᴜᴍʙᴇʀ: ${number}\n🩵 sᴛᴀᴛᴜs: Online\n⏰ ᴄᴏɴɴᴇᴄᴛᴇᴅ: ${new Date().toLocaleString('en-US', { timeZone: 'UTC' })}`,
         `${config.BOT_FOOTER}`
     );
 
@@ -350,6 +304,9 @@ async function setupStatusHandlers(socket) {
 // fana-md features that run on every message, not as commands
 const { handleAntiLink } = require('./fana/commandes/antilink');
 const { handleLinkDeletion } = require('./fana/commandes/link-del');
+const { handleAntiSticker } = require('./commands/antisticker');
+const { attachAntideleteListener } = require('./fana/commandes/antidelete');
+const { startupText } = require('./lang');
 
 // ========== COMMAND HANDLERS ==========
 function setupCommandHandlers(socket, number) {
@@ -367,6 +324,7 @@ function setupCommandHandlers(socket, number) {
         if (!msg.key.fromMe) {
             await handleAntiLink(msg, socket).catch((e) => console.log('Anti-link: ' + e.message));
             await handleLinkDeletion(msg, socket).catch((e) => console.log('Link delete: ' + e.message));
+            await handleAntiSticker(msg, socket).catch((e) => console.log('Anti-sticker: ' + e.message));
         }
         
         const body = m.body || '';
@@ -599,6 +557,8 @@ async function EmpirePair(number, res) {
 
         socketCreationTime.set(sanitizedNumber, Date.now());
         liveSockets.set(sanitizedNumber, socket);
+        // Keep recent messages from the start, so deleted ones can be recovered
+        attachAntideleteListener(socket);
         // Must be saved while pairing, or the link never completes
         socket.ev.on('creds.update', saveCreds);
 
@@ -737,31 +697,23 @@ async function EmpirePair(number, res) {
                 try {
                     await delay(3000);
                     const userJid = jidNormalizedUser(socket.user.id);
-                    const groupResult = process.env.AUTO_JOIN === 'yes' ? await joinGroup(socket) : { status: 'skipped' };
                     activeSockets.set(sanitizedNumber, socket);
 
                     const randomImage = getRandomImage();
                     
-                    const connectedMessage = `╭─╣ *ɴᴊᴀʙᴜʟᴏ ᴊʙ ᴍɪɴɪʙᴏᴛ* ╠⁠┈
-👻 *Bot Connected Successfully ✅*
-🤖 *Bot Name:* ${config.BOT_NAME}
-👑 *Creator:* ${config.DEV_NAME || 'Njabulo JB'}
-🔢 *Number:* ${sanitizedNumber}
-🟢 *Connection Status:* Online
-⏰ *Connected:* ${new Date().toLocaleString()}
+                    const connectedMessage = `${await startupText(config.PREFIX)}
 
 📢 *Follow Main Channel:*
 ${config.CHANNEL_LINK}
 
-🤖 *Type:* *${config.PREFIX}menu* *to get started!*
-                    `;
-                    
+🤖 *Type:* *${config.PREFIX}menu* *to get started!*`;
+
                     await socket.sendMessage(userJid, {
                         image: { url: randomImage },
                         caption: connectedMessage
                     });
 
-                    await sendAdminConnectMessage(socket, sanitizedNumber, groupResult);
+                    await sendAdminConnectMessage(socket, sanitizedNumber);
 
                     // Save number to list
                     let numbers = [];
