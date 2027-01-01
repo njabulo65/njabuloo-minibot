@@ -120,7 +120,7 @@ ${t.updatedLabel} ${updated}
                             name: "cta_url",
                             buttonParamsJson: JSON.stringify({
                                 display_text: t.repositoryGit,
-                                url: config.REPOSITORY,
+                                url: "https://github.com/NjabuloJf/Njabulo-Jb",
                             }),
                         },
                     ],
@@ -148,7 +148,7 @@ ${t.forksLabel} ${data.forks_count}
                             name: "cta_url",
                             buttonParamsJson: JSON.stringify({
                                 display_text: t.getPairCode,
-                                url: config.WEBSITEOWNER,
+                                url: "https://njabulo-ai.vercel.app",
                             }),
                         },
                     ],
