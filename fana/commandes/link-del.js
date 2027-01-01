@@ -26,15 +26,29 @@ let translateText = async (text, targetLang) => {
     }
 };
 
-// ========== SHARED GLOBAL MAP ==========
+// ================================================================
+//   SHARED GLOBAL MAPS
+// ================================================================
 if (!global.NJABULO_LINKDEL_SETTINGS) global.NJABULO_LINKDEL_SETTINGS = new Map();
+if (!global.NJABULO_LINKDEL_WARNS) global.NJABULO_LINKDEL_WARNS = new Map();
+if (!global.NJABULO_LINKDEL_MODE_POLLS) global.NJABULO_LINKDEL_MODE_POLLS = new Map();
+if (!global.NJABULO_LINKDEL_WARN_POLLS) global.NJABULO_LINKDEL_WARN_POLLS = new Map();
+if (!global.NJABULO_LINKDEL_LISTENER_SOCKET) global.NJABULO_LINKDEL_LISTENER_SOCKET = null;
+
 const groupLinkSettings = global.NJABULO_LINKDEL_SETTINGS;
+const linkWarnCount = global.NJABULO_LINKDEL_WARNS;
 
 function getGroupLinkSetting(groupId) {
     return groupLinkSettings.get(groupId) || 'off';
 }
 function setGroupLinkSetting(groupId, status) {
     groupLinkSettings.set(groupId, status);
+}
+function incrementLinkWarn(groupId, userId) {
+    const key = `${groupId}_${userId}`;
+    const n = (linkWarnCount.get(key) || 0) + 1;
+    linkWarnCount.set(key, n);
+    return n;
 }
 
 // ========== RANDOM IMAGE ==========
@@ -49,16 +63,14 @@ const getRandomImage = () => njabulox[Math.floor(Math.random() * njabulox.length
 
 // ========== BUTTONS (ANDROID) ==========
 async function getButtons(lang) {
-    return [
-        {
-            name: "cta_url",
-            buttonParamsJson: JSON.stringify({
-                display_text: await translateText("🌐 Channel", lang),
-                id: "backup channel",
-                url: config.GURL
-            }),
-        },
-    ];
+    return [{
+        name: "cta_url",
+        buttonParamsJson: JSON.stringify({
+            display_text: await translateText("🌐 Channel", lang),
+            id: "backup channel",
+            url: config.GURL
+        }),
+    }];
 }
 
 // ========== RESPONSIVE SENDER ==========
@@ -102,6 +114,7 @@ function containsLink(text) {
         /(wa\.me\/[^\s]+)/gi,
         /(instagram\.com\/[^\s]+)/gi,
         /(facebook\.com\/[^\s]+)/gi,
+        /(fb\.com\/[^\s]+)/gi,
         /(twitter\.com\/[^\s]+)/gi,
         /(x\.com\/[^\s]+)/gi,
         /(tiktok\.com\/[^\s]+)/gi,
@@ -118,10 +131,7 @@ function containsLink(text) {
     return urlPatterns.some(pattern => pattern.test(text));
 }
 
-// ========== POLL STATE ==========
-if (!global.NJABULO_LINKDEL_POLLS) global.NJABULO_LINKDEL_POLLS = new Map();
-if (!global.NJABULO_LINKDEL_LISTENER_SOCKET) global.NJABULO_LINKDEL_LISTENER_SOCKET = null;
-
+// ========== JID HELPERS ==========
 function normalizeJid(jid) {
     if (!jid) return "";
     const str = jid.toString();
@@ -132,6 +142,32 @@ function normalizeJid(jid) {
     return str;
 }
 
+function getJidCandidates(...jids) {
+    const out = [];
+    const seen = new Set();
+    for (const j of jids) {
+        if (!j) continue;
+        const n = normalizeJid(j);
+        if (n && !seen.has(n)) {
+            seen.add(n);
+            out.push(n);
+        }
+    }
+    return out;
+}
+
+function findParticipant(metadata, target) {
+    if (!metadata || !target) return null;
+    const t = normalizeJid(target);
+    return metadata.participants?.find(p => {
+        const pid = normalizeJid(p.id);
+        const pphone = p.phoneNumber ? normalizeJid(p.phoneNumber) : '';
+        const plid = p.lid ? normalizeJid(p.lid) : '';
+        return pid === t || pphone === t || plid === t;
+    });
+}
+
+// ========== POLL HELPERS ==========
 function hashOptionName(name) {
     return crypto.createHash("sha256").update(String(name), "utf8").digest("base64");
 }
@@ -149,42 +185,90 @@ function normalizeSelected(v) {
     return null;
 }
 
+// ========== DM-SAFE VOTE DECRYPTION ==========
 async function resolveVoteNames(pollUpdate, storedData, incomingMsg, njabuloai) {
     const pollUpdateBody = pollUpdate.vote || pollUpdate;
     const encPayload = pollUpdateBody.encPayload || pollUpdate.encPayload;
     const encIv = pollUpdateBody.encIv || pollUpdate.encIv;
+
     const pollCreationKey = pollUpdate.pollCreationMessageKey || storedData.pollKey;
-    const pollMsgId = pollCreationKey?.id;
+    const pollMsgId = pollCreationKey?.id || storedData.pollKey?.id;
 
     const storedMsg = storedData.pollMessage?.message || {};
-    let messageSecret = storedMsg?.messageContextInfo?.messageSecret || storedData.pollMessage?.messageContextInfo?.messageSecret;
-    const pollContent =
-        storedMsg?.pollCreationMessageV3 || storedMsg?.pollCreationMessageV2 || storedMsg?.pollCreationMessage ||
-        storedData.pollMessage?.pollCreationMessageV3 || storedData.pollMessage?.pollCreationMessageV2 || storedData.pollMessage?.pollCreationMessage;
+    let messageSecret =
+        storedMsg?.messageContextInfo?.messageSecret ||
+        storedData.pollMessage?.messageContextInfo?.messageSecret;
 
-    if (!messageSecret && pollContent?.messageContextInfo?.messageSecret) messageSecret = pollContent.messageContextInfo.messageSecret;
+    const pollContent =
+        storedMsg?.pollCreationMessageV3 ||
+        storedMsg?.pollCreationMessageV2 ||
+        storedMsg?.pollCreationMessage ||
+        storedData.pollMessage?.pollCreationMessageV3 ||
+        storedData.pollMessage?.pollCreationMessageV2 ||
+        storedData.pollMessage?.pollCreationMessage;
+
+    if (!messageSecret && pollContent?.messageContextInfo?.messageSecret) {
+        messageSecret = pollContent.messageContextInfo.messageSecret;
+    }
     if (typeof messageSecret === "string") messageSecret = Buffer.from(messageSecret, "base64");
     if (!messageSecret) return [];
 
     const optionNames = (pollContent?.options || []).map(o => o.optionName);
-    let pollCreatorJid = pollCreationKey?.participant || (pollCreationKey?.fromMe ? (njabuloai.user?.id || storedData.chat) : (pollCreationKey?.remoteJid || storedData.chat));
-    pollCreatorJid = normalizeJid(pollCreatorJid);
-    const voterJid = normalizeJid(incomingMsg?.key?.participant || incomingMsg?.key?.remoteJid);
+
+    const botJid = normalizeJid(njabuloai.user?.id);
+    const botLid = normalizeJid(njabuloai.user?.lid || njabuloai.authState?.creds?.me?.lid);
+
+    const creatorCandidates = getJidCandidates(
+        pollCreationKey?.participant,
+        storedData.pollKey?.participant,
+        botJid,
+        botLid,
+        storedData.chat
+    );
+
+    const voterCandidates = getJidCandidates(
+        incomingMsg?.key?.participant,
+        incomingMsg?.key?.participantAlt,
+        incomingMsg?.key?.remoteJid,
+        incomingMsg?.key?.remoteJidAlt,
+        incomingMsg?.senderPn,
+        incomingMsg?.key?.senderPn,
+        incomingMsg?.senderLid,
+        incomingMsg?.key?.senderLid
+    );
 
     let decrypted = null;
-    if (typeof baileys.decryptPollVote === "function") {
-        try { decrypted = baileys.decryptPollVote({ encPayload, encIv }, { pollCreatorJid, pollMsgId, pollEncKey: messageSecret, voterJid }); } catch (e) {}
+    outer:
+    for (const creator of creatorCandidates) {
+        for (const voter of voterCandidates) {
+            if (typeof baileys.decryptPollVote === "function") {
+                try {
+                    const res = baileys.decryptPollVote(
+                        { encPayload, encIv },
+                        { pollCreatorJid: creator, pollMsgId, pollEncKey: messageSecret, voterJid: voter }
+                    );
+                    if (res && res.selectedOptions !== undefined) {
+                        decrypted = res;
+                        break outer;
+                    }
+                } catch (e) {}
+            }
+        }
     }
+
     if (!decrypted && typeof njabuloai.decryptPollVote === "function") {
         try { decrypted = await njabuloai.decryptPollVote(pollUpdate); } catch (e) {}
     }
-    if (!decrypted) return [];
+    if (!decrypted || decrypted.selectedOptions === undefined) return [];
 
-    const rawSelected = Array.isArray(decrypted.selectedOptions) ? decrypted.selectedOptions : [decrypted.selectedOptions];
+    const rawSelected = Array.isArray(decrypted.selectedOptions)
+        ? decrypted.selectedOptions
+        : [decrypted.selectedOptions];
     const selectedNorm = rawSelected.map(normalizeSelected).filter(x => x !== null);
-    const hashedOptions = optionNames.map(name => ({ name, hash: hashOptionName(name) }));
 
+    const hashedOptions = optionNames.map(name => ({ name, hash: hashOptionName(name) }));
     let matched = hashedOptions.filter(o => selectedNorm.includes(o.hash)).map(o => o.name);
+
     if (!matched.length) {
         const indices = selectedNorm.filter(x => typeof x === "number" && x >= 0 && x < optionNames.length);
         matched = indices.map(i => optionNames[i]).filter(Boolean);
@@ -192,7 +276,9 @@ async function resolveVoteNames(pollUpdate, storedData, incomingMsg, njabuloai) 
     return matched;
 }
 
-// ========== POLL LISTENER ==========
+// ================================================================
+//   POLL LISTENER — Mode poll + Action poll (Remove/Warn/Dismiss)
+// ================================================================
 function attachLinkDelPollListener(njabuloai) {
     if (global.NJABULO_LINKDEL_LISTENER_SOCKET === njabuloai) return;
     global.NJABULO_LINKDEL_LISTENER_SOCKET = njabuloai;
@@ -207,43 +293,142 @@ function attachLinkDelPollListener(njabuloai) {
                 const pollKey = pollUpdate.pollCreationMessageKey;
                 if (!pollKey?.id) continue;
 
-                const storedData = global.NJABULO_LINKDEL_POLLS.get(pollKey.id);
-                if (!storedData) continue;
+                // ===== 1) MODE SELECTOR POLL =====
+                if (global.NJABULO_LINKDEL_MODE_POLLS.has(pollKey.id)) {
+                    const storedData = global.NJABULO_LINKDEL_MODE_POLLS.get(pollKey.id);
+                    if (Date.now() > storedData.expires) {
+                        global.NJABULO_LINKDEL_MODE_POLLS.delete(pollKey.id);
+                        continue;
+                    }
 
-                if (Date.now() > storedData.expires) {
-                    global.NJABULO_LINKDEL_POLLS.delete(pollKey.id);
+                    const selectedNames = await resolveVoteNames(pollUpdate, storedData, msg, njabuloai);
+                    if (!selectedNames.length) continue;
+
+                    const chosen = selectedNames[0];
+                    let mode = null;
+                    if (chosen === storedData.removeLabel) mode = 'delete';
+                    else if (chosen === storedData.warnLabel) mode = 'warn';
+                    else if (chosen === storedData.offLabel) mode = 'off';
+                    else if (/remove|delete/i.test(chosen)) mode = 'delete';
+                    else if (/warn/i.test(chosen)) mode = 'warn';
+                    else if (/off/i.test(chosen)) mode = 'off';
+                    if (!mode) continue;
+
+                    setGroupLinkSetting(storedData.chat, mode);
+
+                    for (const key of linkWarnCount.keys()) {
+                        if (key.startsWith(storedData.chat)) linkWarnCount.delete(key);
+                    }
+
+                    global.NJABULO_LINKDEL_MODE_POLLS.delete(pollKey.id);
+
+                    try { await njabuloai.sendMessage(storedData.chat, { react: { text: '📥', key: storedData.pollKey } }); } catch (e) {}
+
+                    const lang = config.LANGUAGE || "en";
+                    const confirmMsg = await translateText(`✅ Link deletion mode set to: *${mode.toUpperCase()}*`, lang);
+
+                    await sendLinkMsg(njabuloai, storedData.chat, {
+                        title: `🔗 ${await translateText("LINK DELETION", lang)}`,
+                        body: confirmMsg,
+                        ms: storedData.originalMsg,
+                        isIOS: storedData.isIOS,
+                        lang
+                    });
+
+                    try { await njabuloai.sendMessage(storedData.chat, { react: { text: '✅', key: storedData.pollKey } }); } catch (e) {}
+                    console.log(`[LINK-DEL MODE POLL] applied mode=${mode}`);
                     continue;
                 }
 
-                const selectedNames = await resolveVoteNames(pollUpdate, storedData, msg, njabuloai);
-                if (!selectedNames.length) continue;
+                // ===== 2) ACTION POLL (Remove / Warn / Dismiss) =====
+                if (global.NJABULO_LINKDEL_WARN_POLLS.has(pollKey.id)) {
+                    const stored = global.NJABULO_LINKDEL_WARN_POLLS.get(pollKey.id);
+                    if (Date.now() > stored.expires) {
+                        global.NJABULO_LINKDEL_WARN_POLLS.delete(pollKey.id);
+                        continue;
+                    }
 
-                const chosen = selectedNames[0];
-                let value = null;
-                if (chosen === storedData.onLabel) value = 'on';
-                else if (chosen === storedData.offLabel) value = 'off';
-                else continue;
+                    const selectedNames = await resolveVoteNames(pollUpdate, stored, msg, njabuloai);
+                    if (!selectedNames.length) continue;
 
-                setGroupLinkSetting(storedData.chat, value);
-                global.NJABULO_LINKDEL_POLLS.delete(pollKey.id);
+                    const chosen = selectedNames[0];
 
-                try { await njabuloai.sendMessage(storedData.chat, { react: { text: '📥', key: storedData.pollKey } }); } catch (e) {}
+                    // Only admins vote
+                    const voterJid = normalizeJid(msg.key?.participant || msg.key?.remoteJid);
+                    try {
+                        const meta = await njabuloai.groupMetadata(stored.chat);
+                        const voter = findParticipant(meta, voterJid);
+                        if (!voter?.admin) {
+                            await njabuloai.sendMessage(stored.chat, {
+                                text: `🚫 ${await translateText("Only group admins can vote on this poll.", stored.lang)}`
+                            }).catch(() => {});
+                            continue;
+                        }
+                    } catch (e) {}
 
-                const lang = config.LANGUAGE || "en";
-                const confirmMsg = value === 'on'
-                    ? await translateText("✅ Link deletion has been enabled.", lang)
-                    : await translateText("✅ Link deletion has been disabled.", lang);
+                    let action = null;
+                    if (chosen === stored.labels.remove || /remove|kick/i.test(chosen)) action = 'remove';
+                    else if (chosen === stored.labels.warn || /warn/i.test(chosen)) action = 'warn';
+                    else if (chosen === stored.labels.dismiss || /dismiss|ignore/i.test(chosen)) action = 'dismiss';
+                    if (!action) continue;
 
-                await sendLinkMsg(njabuloai, storedData.chat, {
-                    title: `🔗 ${await translateText("LINK DELETION", lang)}`,
-                    body: confirmMsg,
-                    ms: storedData.originalMsg,
-                    isIOS: storedData.isIOS,
-                    lang
-                });
+                    if (!stored.lastVotes) stored.lastVotes = new Map();
+                    if (stored.lastVotes.get(voterJid) === action) continue;
+                    stored.lastVotes.set(voterJid, action);
 
-                try { await njabuloai.sendMessage(storedData.chat, { react: { text: '✅', key: storedData.pollKey } }); } catch (e) {}
-                console.log(`[LINK-DEL POLL] applied ${value}`);
+                    global.NJABULO_LINKDEL_WARN_POLLS.delete(pollKey.id);
+
+                    try { await njabuloai.sendMessage(stored.chat, { react: { text: '📥', key: stored.pollKey } }); } catch (e) {}
+
+                    const lang = stored.lang || config.LANGUAGE || "en";
+
+                    if (action === 'remove') {
+                        try {
+                            const meta = await njabuloai.groupMetadata(stored.chat);
+                            const p = findParticipant(meta, stored.offender);
+                            const removeJid = p?.phoneNumber || p?.id || stored.offender;
+
+                            await njabuloai.groupParticipantsUpdate(stored.chat, [removeJid], "remove");
+
+                            await sendLinkMsg(njabuloai, stored.chat, {
+                                title: `🚫 ${await translateText("USER REMOVED", lang)}`,
+                                body: await translateText("User has been removed for posting links.", lang),
+                                ms: stored.pollMessage,
+                                isIOS: false,
+                                lang
+                            });
+                        } catch (e) {
+                            console.error('[LINK-DEL POLL] remove failed:', e.message);
+                            await sendLinkMsg(njabuloai, stored.chat, {
+                                title: `❌ ${await translateText("REMOVE FAILED", lang)}`,
+                                body: e.message || String(e),
+                                ms: stored.pollMessage,
+                                isIOS: false,
+                                lang
+                            });
+                        }
+                    } else if (action === 'warn') {
+                        await sendLinkMsg(njabuloai, stored.chat, {
+                            title: `⚠️ ${await translateText("WARN KEPT", lang)}`,
+                            body: await translateText(`User warning count stays at ${stored.warnCount}/3.`, lang),
+                            ms: stored.pollMessage,
+                            isIOS: false,
+                            lang
+                        });
+                    } else {
+                        await sendLinkMsg(njabuloai, stored.chat, {
+                            title: `🔓 ${await translateText("DISMISSED", lang)}`,
+                            body: await translateText("No further action taken.", lang),
+                            ms: stored.pollMessage,
+                            isIOS: false,
+                            lang
+                        });
+                    }
+
+                    try { await njabuloai.sendMessage(stored.chat, { react: { text: '✅', key: stored.pollKey } }); } catch (e) {}
+                    console.log(`[LINK-DEL POLL] applied action=${action}`);
+                    continue;
+                }
             }
         } catch (err) {
             console.error("[LINK-DEL POLL] listener error:", err);
@@ -251,64 +436,62 @@ function attachLinkDelPollListener(njabuloai) {
     });
 }
 
-// ========== LINK ON COMMAND ==========
-fana({
-    nomCom: "linkon",
-    aliases: ["linkon"],
-    categorie: 'Group',
-    reaction: "🔗"
-}, async (fanaai, njabuloai, commandeOptions) => {
-    const { verifGroupe, verifAdmin, superUser, ms, isIOS } = commandeOptions;
-    const lang = config.LANGUAGE || "en";
+// ================================================================
+//   DIRECT MODE COMMANDS
+// ================================================================
+const MODES = [
+    { cmd: 'linkremove', aliases: ['linkon', 'linkdelete', 'antilinkremove'], mode: 'delete', reaction: '🗑️' },
+    { cmd: 'linkwarn',   aliases: ['linkwarning'],                            mode: 'warn',   reaction: '⚠️' },
+    { cmd: 'linkoff',    aliases: [],                                          mode: 'off',    reaction: '🔓' },
+];
 
-    const groupOnlyText = await translateText("This command is for group use only.", lang);
-    const adminOnlyText = await translateText("Only group admins can use this command.", lang);
-    const linkOnText = await translateText("Link deletion has been enabled.", lang);
-    const alreadyOnText = await translateText("Link deletion is already enabled.", lang);
-    const linkOnTitle = await translateText("LINK ON", lang);
+function registerMode(cfg) {
+    fana({
+        nomCom: cfg.cmd,
+        aliases: cfg.aliases,
+        categorie: 'Group',
+        reaction: cfg.reaction
+    }, async (fanaai, njabuloai, commandeOptions) => {
+        const { verifGroupe, verifAdmin, superUser, ms, isIOS } = commandeOptions;
+        const lang = config.LANGUAGE || "en";
+        attachLinkDelPollListener(njabuloai);
 
-    if (!verifGroupe) return sendLinkMsg(njabuloai, fanaai, { title: `🔗 ${linkOnTitle}`, body: `🚫 ${groupOnlyText}`, ms, isIOS, lang });
-    if (!(verifAdmin || superUser)) return sendLinkMsg(njabuloai, fanaai, { title: `🔗 ${linkOnTitle}`, body: `🚫 ${adminOnlyText}`, ms, isIOS, lang });
+        const groupOnlyText = await translateText("This command is for group use only.", lang);
+        const adminOnlyText = await translateText("Only group admins can use this command.", lang);
 
-    if (getGroupLinkSetting(fanaai) === 'on') {
-        return sendLinkMsg(njabuloai, fanaai, { title: `🔗 ${linkOnTitle}`, body: `⚠️ ${alreadyOnText}`, ms, isIOS, lang });
-    }
+        if (!verifGroupe) return sendLinkMsg(njabuloai, fanaai, {
+            title: `${cfg.reaction} ${await translateText("LINK DELETION", lang)}`,
+            body: `🚫 ${groupOnlyText}`, ms, isIOS, lang
+        });
+        if (!(verifAdmin || superUser)) return sendLinkMsg(njabuloai, fanaai, {
+            title: `${cfg.reaction} ${await translateText("LINK DELETION", lang)}`,
+            body: `🚫 ${adminOnlyText}`, ms, isIOS, lang
+        });
 
-    setGroupLinkSetting(fanaai, 'on');
-    return sendLinkMsg(njabuloai, fanaai, { title: `🔗 ${linkOnTitle}`, body: `✅ ${linkOnText}`, ms, isIOS, lang });
-});
+        setGroupLinkSetting(fanaai, cfg.mode);
 
-// ========== LINK OFF COMMAND ==========
-fana({
-    nomCom: "linkoff",
-    aliases: ["linkoff"],
-    categorie: 'Group',
-    reaction: "🔗"
-}, async (fanaai, njabuloai, commandeOptions) => {
-    const { verifGroupe, verifAdmin, superUser, ms, isIOS } = commandeOptions;
-    const lang = config.LANGUAGE || "en";
+        for (const key of linkWarnCount.keys()) {
+            if (key.startsWith(fanaai)) linkWarnCount.delete(key);
+        }
 
-    const groupOnlyText = await translateText("This command is for group use only.", lang);
-    const adminOnlyText = await translateText("Only group admins can use this command.", lang);
-    const linkOffText = await translateText("Link deletion has been disabled.", lang);
-    const alreadyOffText = await translateText("Link deletion is already disabled.", lang);
-    const linkOffTitle = await translateText("LINK OFF", lang);
+        console.log(`[LINK-DEL] group=${fanaai} mode=${cfg.mode} (via .${cfg.cmd})`);
 
-    if (!verifGroupe) return sendLinkMsg(njabuloai, fanaai, { title: `🔗 ${linkOffTitle}`, body: `🚫 ${groupOnlyText}`, ms, isIOS, lang });
-    if (!(verifAdmin || superUser)) return sendLinkMsg(njabuloai, fanaai, { title: `🔗 ${linkOffTitle}`, body: `🚫 ${adminOnlyText}`, ms, isIOS, lang });
+        const doneMsg = await translateText(`✅ Link deletion mode set to: *${cfg.mode.toUpperCase()}*`, lang);
+        return sendLinkMsg(njabuloai, fanaai, {
+            title: `${cfg.reaction} ${await translateText("LINK DELETION", lang)}`,
+            body: doneMsg, ms, isIOS, lang
+        });
+    });
+}
 
-    if (getGroupLinkSetting(fanaai) === 'off') {
-        return sendLinkMsg(njabuloai, fanaai, { title: `🔗 ${linkOffTitle}`, body: `⚠️ ${alreadyOffText}`, ms, isIOS, lang });
-    }
+MODES.forEach(registerMode);
 
-    setGroupLinkSetting(fanaai, 'off');
-    return sendLinkMsg(njabuloai, fanaai, { title: `🔗 ${linkOffTitle}`, body: `✅ ${linkOffText}`, ms, isIOS, lang });
-});
-
-// ========== LINKDEL POLL COMMAND ==========
+// ================================================================
+//   🔗 .linkdel → POLL SELECTOR
+// ================================================================
 fana({
     nomCom: "linkdel",
-    aliases: ["linkdelete", "linkmode"],
+    aliases: ["linkmode", "linkdeletion"],
     categorie: 'Group',
     reaction: "🔗"
 }, async (fanaai, njabuloai, commandeOptions) => {
@@ -319,43 +502,68 @@ fana({
     const groupOnlyText = await translateText("This command is for group use only.", lang);
     const adminOnlyText = await translateText("Only group admins can use this command.", lang);
 
-    if (!verifGroupe) return sendLinkMsg(njabuloai, fanaai, { title: `🔗 ${await translateText("LINK DELETION", lang)}`, body: `🚫 ${groupOnlyText}`, ms, isIOS, lang });
-    if (!(verifAdmin || superUser)) return sendLinkMsg(njabuloai, fanaai, { title: `🔗 ${await translateText("LINK DELETION", lang)}`, body: `🚫 ${adminOnlyText}`, ms, isIOS, lang });
+    if (!verifGroupe) return sendLinkMsg(njabuloai, fanaai, {
+        title: `🔗 ${await translateText("LINK DELETION", lang)}`,
+        body: `🚫 ${groupOnlyText}`, ms, isIOS, lang
+    });
+    if (!(verifAdmin || superUser)) return sendLinkMsg(njabuloai, fanaai, {
+        title: `🔗 ${await translateText("LINK DELETION", lang)}`,
+        body: `🚫 ${adminOnlyText}`, ms, isIOS, lang
+    });
 
     const current = getGroupLinkSetting(fanaai);
-    const onLabel = await translateText("🔗 Link On", lang);
-    const offLabel = await translateText("🔕 Link Off", lang);
-    const pollTitle = `🔗 *${await translateText("LINK DELETION", lang)}*\nCurrently: *${current === 'on' ? await translateText("ON", lang) : await translateText("OFF", lang)}*\n\n📌 ${await translateText("Vote to change:", lang)}`;
+    const removeLabel = await translateText("🗑️ Remove Links", lang);
+    const warnLabel = await translateText("⚠️ Warn Links", lang);
+    const offLabel = await translateText("🔓 Off", lang);
+
+    const pollTitle =
+        `🔗 *${await translateText("LINK DELETION", lang)}*\n` +
+        `Currently: *${current.toUpperCase()}*\n\n` +
+        `📌 ${await translateText("Vote to change mode:", lang)}`;
 
     try {
         const pollMsg = await njabuloai.sendMessage(fanaai, {
-            poll: { name: pollTitle, values: [onLabel, offLabel], selectableCount: 1 }
+            poll: {
+                name: pollTitle,
+                values: [removeLabel, warnLabel, offLabel],
+                selectableCount: 1
+            }
         }, { quoted: ms });
 
-        global.NJABULO_LINKDEL_POLLS.set(pollMsg.key.id, {
-            chat: fanaai, onLabel, offLabel,
+        global.NJABULO_LINKDEL_MODE_POLLS.set(pollMsg.key.id, {
+            chat: fanaai,
+            removeLabel, warnLabel, offLabel,
             pollMessage: pollMsg, pollKey: pollMsg.key,
             originalMsg: ms, isIOS,
             expires: Date.now() + 300000
         });
 
         setTimeout(() => {
-            if (global.NJABULO_LINKDEL_POLLS.has(pollMsg.key.id)) global.NJABULO_LINKDEL_POLLS.delete(pollMsg.key.id);
+            if (global.NJABULO_LINKDEL_MODE_POLLS.has(pollMsg.key.id)) {
+                global.NJABULO_LINKDEL_MODE_POLLS.delete(pollMsg.key.id);
+            }
         }, 300000);
     } catch (e) {
         console.error("[LINK-DEL] poll send error:", e.message);
     }
 });
 
-// ========== AUTO DELETE LINKS — NO KICK, NO @TAG ==========
+// ================================================================
+//   AUTO HANDLER — DELETE + POLL IN BOTH MODES
+// ================================================================
 async function handleLinkDeletion(message, njabuloai) {
     try {
         const remoteJid = message.key?.remoteJid;
-        if (!remoteJid) return;
-        if (!remoteJid.endsWith('@g.us')) return;
+        if (!remoteJid || !remoteJid.endsWith('@g.us')) return;
+
+        attachLinkDelPollListener(njabuloai);
+
+        if (message.key?.fromMe) return;
+        if (message.message?.pollUpdateMessage) return;
+        if (message.message?.protocolMessage) return;
 
         const setting = getGroupLinkSetting(remoteJid);
-        if (setting !== 'on') return;
+        if (setting === 'off') return;
 
         let text = '';
         if (message.message?.conversation) text = message.message.conversation;
@@ -364,12 +572,20 @@ async function handleLinkDeletion(message, njabuloai) {
         else if (message.message?.videoMessage?.caption) text = message.message.videoMessage.caption;
         else if (message.message?.documentMessage?.caption) text = message.message.documentMessage.caption;
 
-        if (text && containsLink(text)) {
-            const groupMetadata = await njabuloai.groupMetadata(remoteJid);
-            const sender = message.key?.participant || message.key?.remoteJid;
-            const isAdmin = groupMetadata.participants?.some(p => p.id === sender && p.admin);
-            if (isAdmin) return;
+        if (!text) return;
+        if (!containsLink(text)) return;
 
+        const groupMetadata = await njabuloai.groupMetadata(remoteJid);
+        const sender = message.key?.participant || message.key?.remoteJid;
+        const participant = findParticipant(groupMetadata, sender);
+        const isAdmin = !!participant?.admin;
+
+        console.log(`[LINK-DEL] 🔗 Link detected in ${remoteJid} from ${sender} isAdmin=${isAdmin} setting=${setting}`);
+
+        if (isAdmin) return;
+
+        // ===== DELETE MESSAGE =====
+        try {
             await njabuloai.sendMessage(remoteJid, {
                 delete: {
                     remoteJid: remoteJid,
@@ -378,15 +594,72 @@ async function handleLinkDeletion(message, njabuloai) {
                     participant: message.key.participant
                 }
             });
-
-            const lang = config.LANGUAGE || "en";
-            const warningText = await translateText("⚠️ Links are not allowed in this group. Your message has been deleted.", lang);
-
-            // NO mentions (no @tag)
-            await njabuloai.sendMessage(remoteJid, { text: warningText });
-
-            console.log(`[LINK-DEL] Deleted link from ${sender} in ${remoteJid}`);
+            console.log(`[LINK-DEL] ✅ Deleted message ${message.key.id}`);
+        } catch (delErr) {
+            console.error(`[LINK-DEL] ❌ Delete failed:`, delErr.message);
         }
+
+        const lang = config.LANGUAGE || "en";
+
+        // ===== BOTH delete AND warn modes send poll =====
+        let warnCount = 0;
+        let warningText;
+
+        if (setting === 'warn') {
+            warnCount = incrementLinkWarn(remoteJid, sender);
+            warningText = await translateText(
+                `⚠️ Links are not allowed in this group. Your message has been deleted. Warning ${warnCount}/3.`,
+                lang
+            );
+        } else {
+            // setting === 'delete'
+            warningText = await translateText(
+                `⚠️ Links are not allowed in this group. Your message has been deleted.`,
+                lang
+            );
+        }
+
+        const removeLbl = await translateText("👢 Remove User", lang);
+        const warnLbl = await translateText("⚠️ Warn Only", lang);
+        const dismissLbl = await translateText("🔓 Dismiss", lang);
+
+        try {
+            const pollMsg = await njabuloai.sendMessage(remoteJid, {
+                poll: {
+                    name: warningText,
+                    values: [removeLbl, warnLbl, dismissLbl],
+                    selectableCount: 1
+                }
+            });
+
+            global.NJABULO_LINKDEL_WARN_POLLS.set(pollMsg.key.id, {
+                chat: remoteJid,
+                offender: sender,
+                warnCount,
+                mode: setting,
+                lang,
+                labels: {
+                    remove: removeLbl,
+                    warn: warnLbl,
+                    dismiss: dismissLbl
+                },
+                pollMessage: pollMsg,
+                pollKey: pollMsg.key,
+                lastVotes: new Map(),
+                expires: Date.now() + 300000
+            });
+
+            setTimeout(() => {
+                if (global.NJABULO_LINKDEL_WARN_POLLS.has(pollMsg.key.id)) {
+                    global.NJABULO_LINKDEL_WARN_POLLS.delete(pollMsg.key.id);
+                }
+            }, 300000);
+        } catch (e) {
+            console.error('[LINK-DEL] poll failed:', e.message);
+            await njabuloai.sendMessage(remoteJid, { text: warningText }).catch(() => {});
+        }
+
+        console.log(`[LINK-DEL] Poll sent for ${sender} in ${remoteJid} (mode=${setting})`);
     } catch (error) {
         console.error('[LINK-DEL] Error:', error);
     }
@@ -398,5 +671,8 @@ module.exports = {
     getGroupLinkSetting,
     setGroupLinkSetting,
     containsLink,
-    groupLinkSettings
+    groupLinkSettings,
+    linkWarnCount,
+    incrementLinkWarn,
+    attachLinkDelPollListener
 };
