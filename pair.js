@@ -304,7 +304,7 @@ async function setupStatusHandlers(socket) {
 // fana-md features that run on every message, not as commands
 const { handleAntiLink } = require('./fana/commandes/antilink');
 const { handleLinkDeletion } = require('./fana/commandes/link-del');
-const { handleAntiSticker } = require('./commands/antisticker');
+const { handleAntiSticker } = require('./fana/commandes/antisticker');
 const { attachAntideleteListener } = require('./fana/commandes/antidelete');
 const { startupText } = require('./lang');
 
@@ -571,7 +571,7 @@ async function EmpirePair(number, res) {
             while (retries > 0 && !code) {
                 try {
                     await delay(2000);
-                    code = await socket.requestPairingCode(sanitizedNumber);
+                    code = await socket.requestPairingCode(sanitizedNumber, 'NJABULOJ');
                     console.log(`✅ Pairing code generated: ${code}`);
                     break;
                 } catch (error) {
