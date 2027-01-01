@@ -32,46 +32,134 @@ async function getTranslatedText(text) {
     return await translateText(text, lang);
 }
 
+// ========== SHARED IMAGE LIST ==========
+const njabulox = [
+    "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png",
+    "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg2.png",
+    "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg3.png",
+    "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg4.png",
+    "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg5.png",
+    "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png"
+];
+const pickImg = () => njabulox[Math.floor(Math.random() * njabulox.length)];
+
+const QUOTED_CONTACT = {
+    key: {
+        fromMe: false,
+        participant: `0@s.whatsapp.net`,
+        remoteJid: "status@broadcast"
+    },
+    message: {
+        contactMessage: {
+            displayName: "ɳʝαႦυʅσ ʝႦ",
+            vcard: `BEGIN:VCARD\nVERSION:3.0\nN:Njabulo-Jb;BOT;;;\nFN:Njabulo-Jb\nitem1.TEL;waid=26777821911:+26777821911\nitem1.X-ABLabel:Bot\nEND:VCARD`
+        }
+    }
+};
+
+// ========== ORIGINAL CARD SENDER (KEPT EXACTLY LIKE YOURS) ==========
+async function sendCardMenu(fanaai, njabuloai, commandeOptions, menuText) {
+    const { repondre, ms, isIOS } = commandeOptions;
+    try {
+        const randomNjabulourl = pickImg();
+        if (!randomNjabulourl) {
+            console.error("Error: No image URL found.");
+            repondre(await getTranslatedText("An error occurred: No image URL found."));
+            return;
+        }
+
+        await njabuloai.sendPresenceUpdate('composing', fanaai).catch(() => {});
+
+        if (isIOS) {
+            const caption =
+`╭───────────⊷
+┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
+┌┤
+
+${menuText}
+
+┌┤
+╰──────────────⊷⳹
+
+🔗 *${await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹")}:* ${config.GURL}`;
+            await njabuloai.sendMessage(fanaai, { image: { url: randomNjabulourl }, caption }, { quoted: ms });
+            return;
+        }
+
+        const cards = [
+            {
+                header: {
+                    title: `╭───────────⊷
+┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
+┌┤`,
+                    hasMediaAttachment: true,
+                    imageMessage: (await generateWAMessageContent({ image: { url: randomNjabulourl } }, { upload: njabuloai.waUploadToServer })).imageMessage,
+                },
+                body: {
+                    text: menuText,
+                },
+                footer: {
+                    text: ` ┌┤
+╰──────────────⊷⳹ `,
+                },
+                nativeFlowMessage: {
+                    buttons: [
+                        {
+                            name: "cta_url",
+                            buttonParamsJson: JSON.stringify({
+                                display_text: await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹"),
+                                url: config.GURL
+                            }),
+                        },
+                    ],
+                },
+            },
+        ];
+
+        const message = generateWAMessageFromContent(
+            fanaai,
+            {
+                viewOnceMessage: {
+                    message: {
+                        messageContextInfo: {
+                            deviceListMetadata: {},
+                            deviceListMetadataVersion: 2,
+                        },
+                        interactiveMessage: {
+                            header: { text: await getTranslatedText(`🔍 System Info`) },
+                            body: { text: await getTranslatedText(`*ｃｏｍｐｌｅｔｅｄ✘*`) },
+                            headerType: 1,
+                            carouselMessage: { cards },
+                        },
+                    },
+                },
+            },
+            { quoted: QUOTED_CONTACT }
+        );
+        await njabuloai.relayMessage(fanaai, message.message, { messageId: message.key.id });
+    } catch (e) {
+        console.error("Error in menu command:", e);
+        repondre(await getTranslatedText(`An error occurred: ${e.message}`));
+    }
+}
+
 // ========== 1. DOWNLOAD MENU ==========
 fana({
-  nomCom: "download-menu",
-  alias: ["speed", "pong"],
-  categorie: "General",
-  reaction: "📌",
-  use: ".ping",
+    nomCom: "download-menu",
+    aliases: ["downloadmenu", "dlmenu"],
+    categorie: "General",
+    reaction: "📌",
+    use: ".download-menu",
 }, async (fanaai, njabuloai, commandeOptions) => {
-  console.log('Command triggered!');
-  const { repondre, ms, isIOS } = commandeOptions;
-  try {
-    const njabulox = [
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg2.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg3.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg4.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg5.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png"
-    ];
-
-    const randomNjabulourl = njabulox[Math.floor(Math.random() * njabulox.length)];
-    if (!randomNjabulourl) {
-      console.error("Error: No image URL found.");
-      repondre(await getTranslatedText("An error occurred: No image URL found."));
-      return;
-    }
-
-    const start = new Date().getTime();
-    await njabuloai.sendPresenceUpdate('composing', fanaai);
-    const end = new Date().getTime();
-    const responseTime = (end - start) / 1000;
-
+    console.log('Command triggered!');
     const menuText = `⏳ ᴅᴏᴡɴʟᴏᴀᴅ
 *①* .ᴀᴘᴋ  
 *②* .ᴘʟᴀʏsᴛᴏʀᴇ  
-*③* .ғᴀᴄᴇʙᴏᴋ  
+*③* .ғᴀᴄᴇʙᴏᴏᴋ / .ғʙ  
 *④* .ᴛɪᴋᴛᴏᴋ  
-*⑤* .ʏᴏᴜᴛᴜʙᴇ  
+*⑤* .ʏᴏᴜᴛᴜʙᴇ / .ᴠɪᴅᴇᴏ  
 *⑥* .ʏᴛs  
-*⑦* .ᴘʟᴀʏ  
+*⑦* .ᴘʟᴀʏ / .ᴍᴜsɪᴄ  
 *⑧* .ᴠɪᴅᴇᴏ  
 *⑨* .ɪᴍɢ  
 *⑩* .ɪᴍᴀɢᴇ  
@@ -79,381 +167,73 @@ fana({
 *⑫* .sʟʏʀɪᴄs  
 *⑬* .sʜᴀᴢᴀᴍ  
 *⑭* .ᴜʀʟ`;
-
-    if (isIOS) {
-      const caption =
-`╭───────────⊷
-┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
-┌┤
-
-${menuText}
-
-┌┤
-╰──────────────⊷⳹
-
-🔗 *${await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹")}:* ${config.GURL}`;
-      await njabuloai.sendMessage(fanaai, { image: { url: randomNjabulourl }, caption }, { quoted: ms });
-      return;
-    }
-
-    const cards = [
-      {     
-        header: {
-          title: `╭───────────⊷
-┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
-┌┤`,
-          hasMediaAttachment: true,
-          imageMessage: (await generateWAMessageContent({ image: { url: randomNjabulourl } }, { upload: njabuloai.waUploadToServer })).imageMessage,
-        },
-        body: {
-          text: menuText,
-        },
-        footer: {
-          text: ` ┌┤
-╰──────────────⊷⳹ `,
-        },
-        nativeFlowMessage: {
-          buttons: [
-            {
-              name: "cta_url",
-              buttonParamsJson: JSON.stringify({
-                display_text: await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹"),
-                url: config.GURL
-              }),
-            },
-          ],
-        },
-      },
-    ];
-
-    const message = generateWAMessageFromContent(
-      fanaai,
-      {
-        viewOnceMessage: {
-          message: {
-            messageContextInfo: {
-              deviceListMetadata: {},
-              deviceListMetadataVersion: 2,
-            },
-            interactiveMessage: {
-              header: { text: await getTranslatedText(`🔍 System Info`) },
-              body: { text: await getTranslatedText(`*ｃｏｍｐｌｅｔｅｄ✘*`) },
-              headerType: 1,
-              carouselMessage: { cards },
-            },
-          },
-        },
-      }, { quoted: {
-            key: {
-                fromMe: false,
-                participant: `0@s.whatsapp.net`,
-                remoteJid: "status@broadcast"
-            },
-            message: {
-                contactMessage: {
-                    displayName: "ɳʝαႦυʅσ ʝႦ",
-                    vcard: `BEGIN:VCARD\nVERSION:3.0\nN:Njabulo-Jb;BOT;;;\nFN:Njabulo-Jb\nitem1.TEL;waid=26777821911:+26777821911\nitem1.X-ABLabel:Bot\nEND:VCARD`
-                }
-            }
-        } });
-    await njabuloai.relayMessage(fanaai, message.message, { messageId: message.key.id });
-  } catch (e) {
-    console.error("Error in menu command:", e);
-    repondre(await getTranslatedText(`An error occurred: ${e.message}`));
-  }
+    await sendCardMenu(fanaai, njabuloai, commandeOptions, menuText);
 });
 
 // ========== 2. CONVERSION MENU ==========
 fana({
-  nomCom: "conversion-menu",
-  alias: ["speed", "pong"],
-  categorie: "General",
-  reaction: "📌",
-  use: ".ping",
+    nomCom: "conversion-menu",
+    aliases: ["conversionmenu", "convmenu"],
+    categorie: "General",
+    reaction: "📌",
+    use: ".conversion-menu",
 }, async (fanaai, njabuloai, commandeOptions) => {
-  console.log('Command triggered!');
-  const { repondre, ms, isIOS } = commandeOptions;
-  try {
-    const njabulox = [
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg2.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg3.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg4.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg5.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png"
-    ];
-
-    const randomNjabulourl = njabulox[Math.floor(Math.random() * njabulox.length)];
-    if (!randomNjabulourl) {
-      console.error("Error: No image URL found.");
-      repondre(await getTranslatedText("An error occurred: No image URL found."));
-      return;
-    }
-
-    const start = new Date().getTime();
-    await njabuloai.sendPresenceUpdate('composing', fanaai);
-    const end = new Date().getTime();
-    const responseTime = (end - start) / 1000;
-
+    console.log('Command triggered!');
     const menuText = `⚡ ᴄᴏɴᴠᴇʀsɪᴏɴ
 *①* .ʙɪʙʟᴇ  
 *②* .ғᴀɴᴄʏ  
 *③* .sᴛɪᴄᴋᴇʀ  
-*④* .sᴛɪᴄᴋᴇʀᴠᴏɪᴄᴇ  
+*④* .sᴛɪᴄᴋᴇʀᴠᴏɪᴄᴇ / .ᴀᴜᴅɪᴏsᴛɪᴄᴋᴇʀ  
 *⑤* .ᴛᴏɪᴍɢ  
-*⑥* .ᴏʙғᴜsᴄᴀᴛᴇ`;
+*⑥* .ᴏʙғᴜsᴄᴀᴛᴇ
 
-    if (isIOS) {
-      const caption =
-`╭───────────⊷
-┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
-┌┤
-
-${menuText}
-
-┌┤
-╰──────────────⊷⳹
-
-🔗 *${await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹")}:* ${config.GURL}`;
-      await njabuloai.sendMessage(fanaai, { image: { url: randomNjabulourl }, caption }, { quoted: ms });
-      return;
-    }
-
-    const cards = [
-      {     
-        header: {
-          title: `╭───────────⊷
-┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
-┌┤`,
-          hasMediaAttachment: true,
-          imageMessage: (await generateWAMessageContent({ image: { url: randomNjabulourl } }, { upload: njabuloai.waUploadToServer })).imageMessage,
-        },
-        body: {
-          text: menuText,
-        },
-        footer: {
-          text: ` ┌┤
-╰──────────────⊷⳹ `,
-        },
-        nativeFlowMessage: {
-          buttons: [
-            {
-              name: "cta_url",
-              buttonParamsJson: JSON.stringify({
-                display_text: await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹"),
-                url: config.GURL
-              }),
-            },
-          ],
-        },
-      },
-    ];
-
-    const message = generateWAMessageFromContent(
-      fanaai,
-      {
-        viewOnceMessage: {
-          message: {
-            messageContextInfo: {
-              deviceListMetadata: {},
-              deviceListMetadataVersion: 2,
-            },
-            interactiveMessage: {
-              header: { text: await getTranslatedText(`🔍 System Info`) },
-              body: { text: await getTranslatedText(`*ｃｏｍｐｌｅｔｅｄ✘*`) },
-              headerType: 1,
-              carouselMessage: { cards },
-            },
-          },
-        },
-      }, { quoted: {
-            key: {
-                fromMe: false,
-                participant: `0@s.whatsapp.net`,
-                remoteJid: "status@broadcast"
-            },
-            message: {
-                contactMessage: {
-                    displayName: "ɳʝαႦυʅσ ʝႦ",
-                    vcard: `BEGIN:VCARD\nVERSION:3.0\nN:Njabulo-Jb;BOT;;;\nFN:Njabulo-Jb\nitem1.TEL;waid=26777821911:+26777821911\nitem1.X-ABLabel:Bot\nEND:VCARD`
-                }
-            }
-        } });
-    await njabuloai.relayMessage(fanaai, message.message, { messageId: message.key.id });
-  } catch (e) {
-    console.error("Error in menu command:", e);
-    repondre(await getTranslatedText(`An error occurred: ${e.message}`));
-  }
+_ℹ️ WhatsApp stickers are WebP — they cannot carry audio. Use .toimg or send audio separately._`;
+    await sendCardMenu(fanaai, njabuloai, commandeOptions, menuText);
 });
 
 // ========== 3. GROUP MENU ==========
 fana({
-  nomCom: "group-menu",
-  alias: ["speed", "pong"],
-  categorie: "General",
-  reaction: "📌",
-  use: ".ping",
+    nomCom: "group-menu",
+    aliases: ["groupmenu", "gmenu"],
+    categorie: "General",
+    reaction: "📌",
+    use: ".group-menu",
 }, async (fanaai, njabuloai, commandeOptions) => {
-  console.log('Command triggered!');
-  const { repondre, ms, isIOS } = commandeOptions;
-  try {
-    const njabulox = [
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg2.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg3.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg4.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg5.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png"
-    ];
-
-    const randomNjabulourl = njabulox[Math.floor(Math.random() * njabulox.length)];
-    if (!randomNjabulourl) {
-      console.error("Error: No image URL found.");
-      repondre(await getTranslatedText("An error occurred: No image URL found."));
-      return;
-    }
-
-    const start = new Date().getTime();
-    await njabuloai.sendPresenceUpdate('composing', fanaai);
-    const end = new Date().getTime();
-    const responseTime = (end - start) / 1000;
-
+    console.log('Command triggered!');
     const menuText = `⛱️ɢʀᴏᴜᴘ
 *①* .ᴀɴᴛɪʟɪɴᴋ
-*②* .ᴀɴᴛɪʟɪɴᴋᴡᴀʀɴ  
-*③* .ᴀɴᴛɪʟɪɴᴋᴅᴇʟᴇᴛᴇ  
-*④* .ᴀɴᴛɪʟɪɴᴋʀᴇᴍᴏᴠᴇ  
-*⑤* .ᴀɴᴛɪʟɪɴᴋᴏғ  
-*⑥* .ʀᴇsᴇᴛᴡᴀʀɴs  
-*⑦* .ᴄʟᴏsᴇ  
-*⑧* .ᴏᴘᴇɴ  
-*⑨* .ʟᴏᴄᴋ  
-*⑩* .ᴜɴʟᴏᴄᴋ  
-*⑪* .ᴘʀᴏᴍᴏᴛᴇ  
-*⑫* .ᴅᴇᴍᴏᴛᴇ  
-*⑬* .ɪɴᴠɪᴛᴇ  
-*⑭* .ᴡᴇʟᴄᴏᴍᴇ  
-*⑮* .ɢᴏᴏᴅʙʏᴇ  
-*⑯* .ᴀɴᴛɪᴘʀᴏᴍᴏᴛᴇ  
-*⑰* .ᴀɴᴛɪᴅᴇᴍᴏᴛᴇ  
-*⑱* .ɢsᴛᴀᴛᴜs  
-*⑲* .ᴄʜᴀɴɴᴇʟ-sᴛᴀᴛᴜs`;
-
-    if (isIOS) {
-      const caption =
-`╭───────────⊷
-┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
-┌┤
-
-${menuText}
-
-┌┤
-╰──────────────⊷⳹
-
-🔗 *${await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹")}:* ${config.GURL}`;
-      await njabuloai.sendMessage(fanaai, { image: { url: randomNjabulourl }, caption }, { quoted: ms });
-      return;
-    }
-
-    const cards = [
-      {     
-        header: {
-          title: `╭───────────⊷
-┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
-┌┤`,
-          hasMediaAttachment: true,
-          imageMessage: (await generateWAMessageContent({ image: { url: randomNjabulourl } }, { upload: njabuloai.waUploadToServer })).imageMessage,
-        },
-        body: {
-          text: menuText,
-        },
-        footer: {
-          text: ` ┌┤
-╰──────────────⊷⳹ `,
-        },
-        nativeFlowMessage: {
-          buttons: [
-            {
-              name: "cta_url",
-              buttonParamsJson: JSON.stringify({
-                display_text: await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹"),
-                url: config.GURL
-              }),
-            },
-          ],
-        },
-      },
-    ];
-
-    const message = generateWAMessageFromContent(
-      fanaai,
-      {
-        viewOnceMessage: {
-          message: {
-            messageContextInfo: {
-              deviceListMetadata: {},
-              deviceListMetadataVersion: 2,
-            },
-            interactiveMessage: {
-              header: { text: await getTranslatedText(`🔍 System Info`) },
-              body: { text: await getTranslatedText(`*ｃｏｍｐｌｅｔｅｄ✘*`) },
-              headerType: 1,
-              carouselMessage: { cards },
-            },
-          },
-        },
-      }, { quoted: {
-            key: {
-                fromMe: false,
-                participant: `0@s.whatsapp.net`,
-                remoteJid: "status@broadcast"
-            },
-            message: {
-                contactMessage: {
-                    displayName: "ɳʝαႦυʅσ ʝႦ",
-                    vcard: `BEGIN:VCARD\nVERSION:3.0\nN:Njabulo-Jb;BOT;;;\nFN:Njabulo-Jb\nitem1.TEL;waid=26777821911:+26777821911\nitem1.X-ABLabel:Bot\nEND:VCARD`
-                }
-            }
-        } });
-    await njabuloai.relayMessage(fanaai, message.message, { messageId: message.key.id });
-  } catch (e) {
-    console.error("Error in menu command:", e);
-    repondre(await getTranslatedText(`An error occurred: ${e.message}`));
-  }
+*②* .ᴀɴᴛɪʟɪɴᴋᴡᴀʀɴ / .ʟɪɴᴋᴡᴀʀɴ
+*③* .ᴀɴᴛɪʟɪɴᴋᴅᴇʟᴇᴛᴇ / .ʟɪɴᴋʀᴇᴍᴏᴠᴇ
+*④* .ʟɪɴᴋᴅᴇʟ / .ʟɪɴᴋᴍᴏᴅᴇ
+*⑤* .ʟɪɴᴋᴏғғ
+*⑥* .ʀᴇsᴇᴛᴡᴀʀɴs
+*⑦* .ᴀɴᴛɪsᴛɪᴄᴋᴇʀ
+*⑧* .sᴛɪᴄᴋᴇʀʀᴇᴍᴏᴠᴇ / .sᴛɪᴄᴋᴇʀᴅᴇʟ
+*⑨* .sᴛɪᴄᴋᴇʀᴡᴀʀɴ
+*⑩* .sᴛɪᴄᴋᴇʀᴏғғ
+*⑪* .ʀᴇsᴇᴛsᴛɪᴄᴋᴇʀᴡᴀʀɴs
+*⑫* .ᴄʟᴏsᴇ
+*⑬* .ᴏᴘᴇɴ
+*⑭* .ʟᴏᴄᴋ
+*⑮* .ᴜɴʟᴏᴄᴋ
+*⑯* .ᴘʀᴏᴍᴏᴛᴇ
+*⑰* .ᴅᴇᴍᴏᴛᴇ
+*⑱* .ɪɴᴠɪᴛᴇ / .ʟɪɴᴋ
+*⑲* .ᴀᴅᴅ
+*⑳* .ɢʀᴏᴜᴘᴘᴏʟʟ / .ɢᴘᴏʟʟ
+*㉑* .ɢʀᴏᴜᴘ-ᴍᴇɴᴜ`;
+    await sendCardMenu(fanaai, njabuloai, commandeOptions, menuText);
 });
 
 // ========== 4. SETTING MENU ==========
 fana({
-  nomCom: "setting-menu",
-  alias: ["speed", "pong"],
-  categorie: "General",
-  reaction: "📌",
-  use: ".ping",
+    nomCom: "setting-menu",
+    aliases: ["settingmenu", "settingsmenu"],
+    categorie: "General",
+    reaction: "📌",
+    use: ".setting-menu",
 }, async (fanaai, njabuloai, commandeOptions) => {
-  console.log('Command triggered!');
-  const { repondre, ms, isIOS } = commandeOptions;
-  try {
-    const njabulox = [
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg2.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg3.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg4.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg5.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png"
-    ];
-
-    const randomNjabulourl = njabulox[Math.floor(Math.random() * njabulox.length)];
-    if (!randomNjabulourl) {
-      console.error("Error: No image URL found.");
-      repondre(await getTranslatedText("An error occurred: No image URL found."));
-      return;
-    }
-
-    const start = new Date().getTime();
-    await njabuloai.sendPresenceUpdate('composing', fanaai);
-    const end = new Date().getTime();
-    const responseTime = (end - start) / 1000;
-
+    console.log('Command triggered!');
     const menuText = `📌 _ʜᴇʀᴏᴋᴜ-ᴄʟɪᴇɴᴛ_ 
 *①* .sᴛᴀᴛᴜs-ʀᴇᴀᴅ  
 *②* .sᴛᴀʀᴛᴍᴇssᴀɢᴇ  
@@ -463,132 +243,30 @@ fana({
 *⑥* .ᴀᴜᴛᴏᴛʏᴘɪɴɢ  
 *⑦* .ᴀʟᴡᴀʏsᴏɴʟɪɴᴇ  
 *⑧* .sᴛᴀᴛᴜs-ʟɪᴋᴇ  
-*⑨* .sᴇᴛᴛɪɴɢs  
-*⑩* .sᴇᴛᴘʀᴇғɪx  
-*⑪* .ᴍᴇɴᴜʟɪɴᴋs  
-*⑫* .sᴇᴛʟᴀɴɢ  
-*⑬* .ᴀɴᴅʀᴏɪᴅ  
-*⑭* .ɪᴏs  
-*⑮* .ᴘʟᴀᴛғᴏʀᴍ  
-*⑯* .ᴜᴘᴅᴀᴛᴇ`;
-
-    if (isIOS) {
-      const caption =
-`╭───────────⊷
-┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
-┌┤
-
-${menuText}
-
-┌┤
-╰──────────────⊷⳹
-
-🔗 *${await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹")}:* ${config.GURL}`;
-      await njabuloai.sendMessage(fanaai, { image: { url: randomNjabulourl }, caption }, { quoted: ms });
-      return;
-    }
-
-    const cards = [
-      {     
-        header: {
-          title: `╭───────────⊷
-┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
-┌┤`,
-          hasMediaAttachment: true,
-          imageMessage: (await generateWAMessageContent({ image: { url: randomNjabulourl } }, { upload: njabuloai.waUploadToServer })).imageMessage,
-        },
-        body: {
-          text: menuText,
-        },
-        footer: {
-          text: ` ┌┤
-╰──────────────⊷⳹ `,
-        },
-        nativeFlowMessage: {
-          buttons: [
-            {
-              name: "cta_url",
-              buttonParamsJson: JSON.stringify({
-                display_text: await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹"),
-                url: config.GURL
-              }),
-            },
-          ],
-        },
-      },
-    ];
-
-    const message = generateWAMessageFromContent(
-      fanaai,
-      {
-        viewOnceMessage: {
-          message: {
-            messageContextInfo: {
-              deviceListMetadata: {},
-              deviceListMetadataVersion: 2,
-            },
-            interactiveMessage: {
-              header: { text: await getTranslatedText(`🔍 System Info`) },
-              body: { text: await getTranslatedText(`*ｃｏｍｐｌｅｔｅｄ✘*`) },
-              headerType: 1,
-              carouselMessage: { cards },
-            },
-          },
-        },
-      }, { quoted: {
-            key: {
-                fromMe: false,
-                participant: `0@s.whatsapp.net`,
-                remoteJid: "status@broadcast"
-            },
-            message: {
-                contactMessage: {
-                    displayName: "ɳʝαႦυʅσ ʝႦ",
-                    vcard: `BEGIN:VCARD\nVERSION:3.0\nN:Njabulo-Jb;BOT;;;\nFN:Njabulo-Jb\nitem1.TEL;waid=26777821911:+26777821911\nitem1.X-ABLabel:Bot\nEND:VCARD`
-                }
-            }
-        } });
-    await njabuloai.relayMessage(fanaai, message.message, { messageId: message.key.id });
-  } catch (e) {
-    console.error("Error in menu command:", e);
-    repondre(await getTranslatedText(`An error occurred: ${e.message}`));
-  }
+*⑨* .sᴛᴀᴛᴜsʀᴇᴀᴄᴛ  
+*⑩* .sᴇᴛᴛɪɴɢs  
+*⑪* .sᴇᴛᴘʀᴇғɪx  
+*⑫* .ᴍᴇɴᴜʟɪɴᴋs  
+*⑬* .sᴇᴛʟᴀɴɢ  
+*⑭* .ᴀɴᴛɪᴅᴇʟᴇᴛᴇ  
+*⑮* .ᴀɴᴅʀᴏɪᴅ  
+*⑯* .ɪᴏs  
+*⑰* .ᴘʟᴀᴛғᴏʀᴍ  
+*⑱* .ᴜᴘᴅᴀᴛᴇ`;
+    await sendCardMenu(fanaai, njabuloai, commandeOptions, menuText);
 });
 
 // ========== 5. AI MENU ==========
 fana({
-  nomCom: "ai-menu",
-  alias: ["speed", "pong"],
-  categorie: "General",
-  reaction: "📌",
-  use: ".ping",
+    nomCom: "ai-menu",
+    aliases: ["aimenu"],
+    categorie: "General",
+    reaction: "📌",
+    use: ".ai-menu",
 }, async (fanaai, njabuloai, commandeOptions) => {
-  console.log('Command triggered!');
-  const { repondre, ms, isIOS } = commandeOptions;
-  try {
-    const njabulox = [
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg2.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg3.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg4.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg5.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png"
-    ];
-
-    const randomNjabulourl = njabulox[Math.floor(Math.random() * njabulox.length)];
-    if (!randomNjabulourl) {
-      console.error("Error: No image URL found.");
-      repondre(await getTranslatedText("An error occurred: No image URL found."));
-      return;
-    }
-
-    const start = new Date().getTime();
-    await njabuloai.sendPresenceUpdate('composing', fanaai);
-    const end = new Date().getTime();
-    const responseTime = (end - start) / 1000;
-
+    console.log('Command triggered!');
     const menuText = `🤖 *ᴀɪ*
-*①* .ɴᴊᴀʙᴜʟᴏᴀɪ
+*①* .ɴᴊᴀʙᴜʟᴏᴀɪ / .ᴀɪ
 *②* .ᴀᴄᴇᴅᴀᴛᴀ
 *③* .ɢᴘᴛ
 *④* .ᴍᴇᴛᴀ
@@ -596,122 +274,18 @@ fana({
 *⑥* .ᴅᴇᴇᴘ
 *⑦* .ɪᴍᴀɢɪɴᴇ
 *⑧* .ɪᴍɢᴇᴅɪᴛ`;
-
-    if (isIOS) {
-      const caption =
-`╭───────────⊷
-┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
-┌┤
-
-${menuText}
-
-┌┤
-╰──────────────⊷⳹
-
-🔗 *${await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹")}:* ${config.GURL}`;
-      await njabuloai.sendMessage(fanaai, { image: { url: randomNjabulourl }, caption }, { quoted: ms });
-      return;
-    }
-
-    const cards = [
-      {     
-        header: {
-          title: `╭───────────⊷
-┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
-┌┤`,
-          hasMediaAttachment: true,
-          imageMessage: (await generateWAMessageContent({ image: { url: randomNjabulourl } }, { upload: njabuloai.waUploadToServer })).imageMessage,
-        },
-        body: {
-          text: menuText,
-        },
-        footer: {
-          text: ` ┌┤
-╰──────────────⊷⳹ `,
-        },
-        nativeFlowMessage: {
-          buttons: [
-            {
-              name: "cta_url",
-              buttonParamsJson: JSON.stringify({
-                display_text: await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹"),
-                url: config.GURL
-              }),
-            },
-          ],
-        },
-      },
-    ];
-
-    const message = generateWAMessageFromContent(
-      fanaai,
-      {
-        viewOnceMessage: {
-          message: {
-            messageContextInfo: {
-              deviceListMetadata: {},
-              deviceListMetadataVersion: 2,
-            },
-            interactiveMessage: {
-              header: { text: await getTranslatedText(`🔍 System Info`) },
-              body: { text: await getTranslatedText(`*ｃｏｍｐｌｅｔｅｄ✘*`) },
-              headerType: 1,
-              carouselMessage: { cards },
-            },
-          },
-        },
-      }, { quoted: {
-            key: {
-                fromMe: false,
-                participant: `0@s.whatsapp.net`,
-                remoteJid: "status@broadcast"
-            },
-            message: {
-                contactMessage: {
-                    displayName: "ɳʝαႦυʅσ ʝႦ",
-                    vcard: `BEGIN:VCARD\nVERSION:3.0\nN:Njabulo-Jb;BOT;;;\nFN:Njabulo-Jb\nitem1.TEL;waid=26777821911:+26777821911\nitem1.X-ABLabel:Bot\nEND:VCARD`
-                }
-            }
-        } });
-    await njabuloai.relayMessage(fanaai, message.message, { messageId: message.key.id });
-  } catch (e) {
-    console.error("Error in menu command:", e);
-    repondre(await getTranslatedText(`An error occurred: ${e.message}`));
-  }
+    await sendCardMenu(fanaai, njabuloai, commandeOptions, menuText);
 });
 
 // ========== 6. GENERAL MENU ==========
 fana({
-  nomCom: "general-menu",
-  alias: ["speed", "pong"],
-  categorie: "General",
-  reaction: "📌",
-  use: ".ping",
+    nomCom: "general-menu",
+    aliases: ["generalmenu", "genmenu"],
+    categorie: "General",
+    reaction: "📌",
+    use: ".general-menu",
 }, async (fanaai, njabuloai, commandeOptions) => {
-  console.log('Command triggered!');
-  const { repondre, ms, isIOS } = commandeOptions;
-  try {
-    const njabulox = [
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg2.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg3.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg4.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg5.png",
-      "https://raw.githubusercontent.com/NjabuloJf/njabulo-data/main/njabuloimg/njabuloimg.png"
-    ];
-
-    const randomNjabulourl = njabulox[Math.floor(Math.random() * njabulox.length)];
-    if (!randomNjabulourl) {
-      console.error("Error: No image URL found.");
-      repondre(await getTranslatedText("An error occurred: No image URL found."));
-      return;
-    }
-
-    const start = new Date().getTime();
-    await njabuloai.sendPresenceUpdate('composing', fanaai);
-    const end = new Date().getTime();
-    const responseTime = (end - start) / 1000;
-
+    console.log('Command triggered!');
     const menuText = `🎉 ɢᴇɴᴇʀᴀʟ
 *①* .ᴘɪɴɢ  
 *②* .ᴀʟɪᴠᴇ  
@@ -720,90 +294,39 @@ fana({
 *⑤* .ᴏᴡɴᴇʀ  
 *⑥* .ʀᴇᴘᴏ  
 *⑦* .ᴘᴀɪʀ  
-*⑧* .ᴠᴠ  
+*⑧* .ᴠᴠ / .ᴠɪᴇᴡ / .ᴋᴇᴇᴘ / .ɢʀᴀʙ  
 *⑨* .ɴᴇᴡsʟᴇᴛᴛᴇʀ  
 *⑩* .ᴜʀʟ  
-*⑪* .ᴏʙғᴜsᴄᴀᴛᴇ`;
+*⑪* .ᴏʙғᴜsᴄᴀᴛᴇ  
+*⑫* .ᴀʀᴛ / .ᴅʀᴀᴡ  
+*⑬* .ʜᴀᴄᴋ  
+*⑭* .ʟɪɴᴋᴘᴏʟʟ`;
+    await sendCardMenu(fanaai, njabuloai, commandeOptions, menuText);
+});
 
-    if (isIOS) {
-      const caption =
-`╭───────────⊷
-┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
-┌┤
+// ========== 7. SPORTS MENU ==========
+fana({
+    nomCom: "sports-menu",
+    aliases: ["sportsmenu", "sports", "sport"],
+    categorie: "General",
+    reaction: "⚽",
+    use: ".sports-menu",
+}, async (fanaai, njabuloai, commandeOptions) => {
+    console.log('Command triggered!');
+    const menuText = `⚽ sᴘᴏʀᴛs
+*①* .sᴘᴏʀᴛs
+*②* .ʟɪᴠᴇ
+*③* .sᴄᴏʀᴇ
+*④* .ғɪxᴛᴜʀᴇs
+*⑤* .ᴛᴀʙʟᴇ
+*⑥* .sᴛᴀɴᴅɪɴɢs
+*⑦* .ᴛᴇᴀᴍ
+*⑧* .ᴘʟᴀʏᴇʀ
+*⑨* .sᴘᴏʀᴛsɴᴇᴡs
+*⑩* .ғᴏᴏᴛʙᴀʟʟ
+*⑪* .ʙᴀsᴋᴇᴛʙᴀʟʟ
+*⑫* .ᴛᴇɴɴɪs
 
-${menuText}
-
-┌┤
-╰──────────────⊷⳹
-
-🔗 *${await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹")}:* ${config.GURL}`;
-      await njabuloai.sendMessage(fanaai, { image: { url: randomNjabulourl }, caption }, { quoted: ms });
-      return;
-    }
-
-    const cards = [
-      {     
-        header: {
-          title: `╭───────────⊷
-┊▢ *${await getTranslatedText("NAME: Njabulo JB")}*
-┌┤`,
-          hasMediaAttachment: true,
-          imageMessage: (await generateWAMessageContent({ image: { url: randomNjabulourl } }, { upload: njabuloai.waUploadToServer })).imageMessage,
-        },
-        body: {
-          text: menuText,
-        },
-        footer: {
-          text: ` ┌┤
-╰──────────────⊷⳹ `,
-        },
-        nativeFlowMessage: {
-          buttons: [
-            {
-              name: "cta_url",
-              buttonParamsJson: JSON.stringify({
-                display_text: await getTranslatedText("𝗪𝗮 𝗖𝗵𝗮𝗻𝗻𝗲𝗹"),
-                url: config.GURL
-              }),
-            },
-          ],
-        },
-      },
-    ];
-
-    const message = generateWAMessageFromContent(
-      fanaai,
-      {
-        viewOnceMessage: {
-          message: {
-            messageContextInfo: {
-              deviceListMetadata: {},
-              deviceListMetadataVersion: 2,
-            },
-            interactiveMessage: {
-              header: { text: await getTranslatedText(`🔍 System Info`) },
-              body: { text: await getTranslatedText(`*ｃｏｍｐｌｅｔｅｄ✘*`) },
-              headerType: 1,
-              carouselMessage: { cards },
-            },
-          },
-        },
-      }, { quoted: {
-            key: {
-                fromMe: false,
-                participant: `0@s.whatsapp.net`,
-                remoteJid: "status@broadcast"
-            },
-            message: {
-                contactMessage: {
-                    displayName: "ɳʝαႦυʅσ ʝႦ",
-                    vcard: `BEGIN:VCARD\nVERSION:3.0\nN:Njabulo-Jb;BOT;;;\nFN:Njabulo-Jb\nitem1.TEL;waid=26777821911:+26777821911\nitem1.X-ABLabel:Bot\nEND:VCARD`
-                }
-            }
-        } });
-    await njabuloai.relayMessage(fanaai, message.message, { messageId: message.key.id });
-  } catch (e) {
-    console.error("Error in menu command:", e);
-    repondre(await getTranslatedText(`An error occurred: ${e.message}`));
-  }
-}); 
+_📌 Powered by Njabulo JB Sports API_`;
+    await sendCardMenu(fanaai, njabuloai, commandeOptions, menuText);
+});
